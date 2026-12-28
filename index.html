@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Volldampf</title>
+<meta name="theme-color" content="#16181b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Volldampf">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<canvas id="welt" aria-label="Werkshalle"></canvas>
+<header id="kopf"></header>
+<div id="ziel"></div>
+<div id="hinweis" hidden></div>
+<div id="schwebe"></div>
+<section id="blatt" hidden><div id="blattkopf"></div><div id="blattinhalt"></div></section>
+<nav id="leiste"></nav>
+<div id="meldungen" aria-live="polite"></div>
+<div id="fenster" hidden></div>
+<input type="file" id="datei" accept=".json,.txt,application/json,text/plain" hidden>
+<script src="daten.js"></script>
+<script src="logik.js"></script>
+<script src="bild.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
