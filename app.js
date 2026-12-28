@@ -1,6 +1,6 @@
-/* Volldampf 1.0 – Bedienung */
+/* Volldampf 1.0.1 – Bedienung */
 'use strict';
-const VERSION = '1.0', SP = 'volldampf_stand', SC = 'volldampf_verwaltung';
+const VERSION = '1.0.1', SP = 'volldampf_stand', SC = 'volldampf_verwaltung';
 const $ = id => document.getElementById(id);
 const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }), nf1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }), nf2 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 function kurz(x) {
@@ -38,8 +38,25 @@ function kopf() {
   <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#8d6a2c"/><circle cx="22" cy="22" r="17" fill="#efe6cf"/><path d="M34.500 29.200A14.500 14.500 0 0 0 34.500 14.800" stroke="#c4452f" stroke-width="3.500" fill="none"/><path d="M9.500 29.200A14.500 14.500 0 0 1 9.500 14.800" stroke="#6f9d58" stroke-width="3.500" fill="none"/><path d="M22 24V8" stroke="#2a211a" stroke-width="2.200" stroke-linecap="round" transform="rotate(${Math.round(w)} 22 22)"/><circle cx="22" cy="22" r="3.200" fill="#8d6a2c"/></svg></button>`);
   const punkt = { auftraege: S.auftraege.some(a => S.lager[a.ware] >= a.n), schau: !S.schau.auto && Object.keys(exponat().w).some(k => S.lager[k] >= 1 && (S.schau.drin[k] || 0) < schauBedarf(k)) && S.gesamt.zahnrad > 200 };
   setz($('leiste'), TABS.map(([k, n]) => `<button data-a="tab" data-x="${k}" class="${tab === k ? 'an' : ''}"><svg viewBox="0 0 24 24">${SVGS[k]}</svg>${n}${punkt[k] ? '<i></i>' : ''}</button>`).join(''));
-  const h = S.hand[0], n = S.hand.reduce((a, q) => a + q.n, 0);
-  setz($('schwebe'), (h && S.maschinen[h.id] ? `<button class="hand" data-a="handstop" aria-label="Handarbeit abbrechen">${ico(S.maschinen[h.id].prod, 's')} ${W(S.maschinen[h.id].prod).n} von Hand · noch ${n} <span class="leise">✕</span>${bal(S.handProg)}</button>` : '') + `<button class="rund" data-a="rundgang">Rundgang</button><button class="rund leise" data-a="klapp" aria-label="Leiste ein- oder ausklappen">${document.body.classList.contains('zu') ? '▲' : '▼'}</button>`);
+  arbeitsliste();
+  setz($('schwebe'), `<button class="rund" data-a="rundgang">Rundgang</button><button class="rund leise" data-a="klapp" aria-label="Leiste ein- oder ausklappen">${document.body.classList.contains('zu') ? '▲' : '▼'}</button>`);
+}
+
+/* ---------- Arbeitsliste: was von Hand läuft und was danach kommt ---------- */
+function arbeitsliste() {
+  const el = $('arbeit'), l = S.hand.filter(h => S.maschinen[h.id]), da = l.length > 0;
+  if (el.hidden === da) { el.hidden = !da; document.body.classList.toggle('arbeitet', da); klemme(); }
+  if (!da) { el._h = ''; return; }
+  if (!druck) {
+    const x = el.querySelector('.folge'), s = x ? x.scrollLeft : 0, alt = el._h;
+    setz(el, `<div class="folge">${l.map((h, i) => { const n = W(S.maschinen[h.id].prod).n; return `${i ? '<span class="dann">→</span>' : ''}<div class="auftrag ${i ? '' : 'jetzt'}">${ico(S.maschinen[h.id].prod, 's')}<span>${i && l.length > 2 ? '' : n + ' '}<b>${h.n}×</b></span><button data-a="handweg" data-x="${h.k}" aria-label="${n} aus der Liste entfernen">✕</button>${i ? '' : '<div class="balken"><i></i></div>'}</div>`; }).join('')}</div><small>${handZahl()} von ${handMax()}</small>`);
+    if (alt !== el._h) el.querySelector('.folge').scrollLeft = s;
+  }
+  const b = el.querySelector('.balken i'); if (b) b.style.width = Math.round(S.handProg * 100) + '%';
+}
+function handStand(id) {
+  const t = S.hand.map((h, i) => h.id !== id ? '' : i ? `an ${i + 1}. Stelle, ${h.n} vorgemerkt` : `läuft, noch ${h.n}`).filter(Boolean);
+  return `<p>${t.length ? `<b class="gut">${t.join(' · ')}</b><br>` : ''}Arbeitsliste: ${handZahl()} von ${handMax()}</p>`;
 }
 
 /* ---------- Ziele am Anfang ---------- */
@@ -95,9 +112,9 @@ function blattOrt() {
   if (an || m.aus > 0) h += `<div class="zeile">${ico(m.prod, 's')}<div class="mitte">Ausgang${bal(m.aus / ausMax(m), m.aus >= ausMax(m) ? 'warn' : '')}</div><div class="r">${kurz(m.aus)}</div>${btn('leeren', id, 'Abholen', m.aus > 0, 'neben')}</div>`;
   h += '</div>';
   // Handarbeit
-  const f = fehltImLager(m.prod);
-  h += `<div class="karte"><h3>Handarbeit</h3>${Object.keys(e).length ? `<p>Im Lager: ${Object.keys(e).map(k => `<span class="${S.lager[k] < e[k] ? 'schlecht' : ''}">${kurz(S.lager[k])} ${W(k).n}</span>`).join(', ')}</p>` : ''}
-  <div class="reihe">${[1, 5, 10].map(n => btn('hand', id + '|' + n, n + '×', !f.length)).join('')}</div></div>`;
+  const f = fehltImLager(m.prod).filter(k => !S.hand.some(q => S.maschinen[q.id] && S.maschinen[q.id].prod === k)); // was schon in Arbeit ist, zählt als vorhanden
+  h += `<div class="karte"><h3>Handarbeit</h3>${handStand(id)}${Object.keys(e).length ? `<p>Im Lager: ${Object.keys(e).map(k => `<span class="${S.lager[k] < e[k] ? 'schlecht' : ''}">${kurz(S.lager[k])} ${W(k).n}</span>`).join(', ')}</p>` : ''}
+  <div class="reihe">${[1, 5, 10].map(n => btn('hand', id + '|' + n, n + '×', !f.length)).join('')}${btn('hand', id + '|999', 'Voll', !f.length)}</div></div>`;
   // Bedienung
   h += `<div class="karte"><h3>Bedienung</h3>` + HELFER.map((x, i) => {
     if (i && !S.gesamt[x.ware] && i > 1) return ''; const akt = m.auto === i;
@@ -158,7 +175,7 @@ const BLATT = {
     return ['Aufträge', `${S.auftraegeFertig} erledigt · Ablehnen kostet nichts`, S.auftraege.map(a => { const w = a.n * preis(a.ware); return `<div class="karte"><h3>${a.kunde}</h3><div class="zeile">${ico(a.ware)}<div class="mitte">${kurz(a.n)} ${W(a.ware).n}<small>${kurz(Math.min(a.n, S.lager[a.ware]))} von ${kurz(a.n)} im Lager</small>${bal(S.lager[a.ware] / a.n, 'gut')}</div><div class="r"><b>${kurz(a.lohn)} T</b><small>statt ${kurz(w)} T</small></div></div><div class="reihe">${btn('abweg', a.id, 'Ablehnen', true, 'neben')}${btn('abliefern', a.id, 'Liefern', S.lager[a.ware] >= a.n)}</div></div>`; }).join('') + (S.auftraege.length < 3 ? `<div class="karte"><p>${Object.values(S.gesamt).some((n, i) => W(Object.keys(S.gesamt)[i]).s && n >= 5) ? `Nächster Auftrag in etwa ${dauer(Math.max(1, S.auftragZeit))}` : 'Aufträge kommen, sobald du die ersten Waren herstellst.'}</p></div>` : '')];
   },
   ausbau() {
-    let h = '<div class="karte"><h3>Werk</h3>' + Object.keys(AUSBAU).map(k => { const a = AUSBAU[k], l = S.ausbau[k]; const akt = { hand: `+${l * 20} %`, lager: `${kurz(lagerMax())} Platz`, band: `${klein(bandRate() * 60)} pro Min.`, spar: `−${l * 4} % Dampf` }[k]; return `<div class="zeile"><div class="mitte">${a.n}, Stufe ${l}<small>${a.t} Jetzt: ${akt}</small></div>${l < a.max ? kauf('werk', k, kAusbau(k)) : '<b class="gut">fertig</b>'}</div>`; }).join('') + '</div>';
+    let h = '<div class="karte"><h3>Werk</h3>' + Object.keys(AUSBAU).map(k => { const a = AUSBAU[k], l = S.ausbau[k]; const akt = { hand: `+${l * 20} %`, merk: `${handMax()} Handgriffe`, lager: `${kurz(lagerMax())} Platz`, band: `${klein(bandRate() * 60)} pro Min.`, spar: `−${l * 4} % Dampf` }[k]; return `<div class="zeile"><div class="mitte">${a.n}, Stufe ${l}<small>${a.t} Jetzt: ${akt}</small></div>${l < a.max ? kauf('werk', k, kAusbau(k)) : '<b class="gut">fertig</b>'}</div>`; }).join('') + '</div>';
     const n = CFG.nacht[S.nacht + 1];
     h += `<div class="karte"><h3>Nachtschicht</h3><p>Ist das Spiel zu, läuft dein Werk mit <b class="gut">${nachtProzent()} %</b> Tempo weiter.</p>${n ? `<div class="zeile"><div class="mitte">Nächste Stufe: ${n.p} %<small>${kurz(kosten(n.geld))} T${n.ware ? ` + <span class="${S.lager[n.ware] < n.n ? 'schlecht' : 'gut'}">${n.n} ${W(n.ware).n} (${kurz(S.lager[n.ware])} da)</span>` : ''}</small></div>${btn('nacht', '', 'Ausbauen', S.geld >= kosten(n.geld) && (!n.ware || S.lager[n.ware] >= n.n))}</div>` : '<p class="gut">Volles Tempo erreicht.</p>'}</div>`;
     h += '<div class="karte"><h3>Deine Leute</h3>' + Object.keys(LEUTE).map(k => { const p = LEUTE[k], l = S.leute[k]; return `<div class="zeile"><div class="mitte">${p.n}, ${p.r}${l ? ` · Stufe ${l}` : ''}<small>${l ? 'Jetzt: ' + p.t(l) : p.t(1)}</small></div>${l < LEUTE_MAX ? kauf('leute', k, kLeute(k), l ? 'Schulen<br>' : 'Einstellen<br>') : '<b class="gut">meisterhaft</b>'}</div>`; }).join('') + '</div>';
@@ -178,7 +195,7 @@ const BLATT = {
     h += teil('stat', 'Zahlen', () => `<p>Gespielt: ${dauer(S.spielzeit)}<br>Verdient: ${kurz(S.verdient)} T<br>Begonnen: ${new Date(S.start).toLocaleDateString('de-DE')}</p>${Object.keys(WAREN).filter(k => S.gesamt[k]).map(k => `<div class="zeile">${ico(k, 's')}<div class="mitte">${W(k).n}</div><div class="r">${kurz(S.gesamt[k])}</div></div>`).join('')}`);
     h += teil('stand', 'Spielstand sichern und laden', () => `<div class="reihe">${btn('sichern', '', 'Als Datei sichern')}${btn('ladedatei', '', 'Datei laden', true, 'neben')}</div><p style="margin-top:10px">Oder als Text:</p><textarea id="standtext" placeholder="Spielstand hier einfügen"></textarea><div class="reihe" style="margin-top:8px">${btn('kopiere', '', 'Text kopieren', true, 'neben')}${btn('ladetext', '', 'Text laden', true, 'neben')}</div><div class="reihe" style="margin-top:14px">${btn('neu', '', 'Neu anfangen', true, 'rot')}</div>`);
     h += '<p class="klein" style="margin:14px 4px 8px">Verwaltung</p>';
-    h += teil('werte', 'Tempo, Dampf, Handel', () => feld('tempo', 'Tempo (1 = normal)') + feld('preisFaktor', 'Verkaufspreise (1 = normal)') + feld('kostenFaktor', 'Kosten (1 = normal)') + feld('preisSchwankung', 'Preisschwankung in %') + feld('grundDampf', 'Dampf ohne Kohle') + feld('dampfFaktor', 'Dampfverbrauch (1 = normal)') + feld('mindestTempo', 'Mindesttempo bei Dampfmangel in %') + feld('kohleVerbrauch', 'Kohle je Dampf und Sekunde') + feld('handMax', 'Vorgemerkte Handgriffe') + feld('auftragBonus', 'Auftragsbonus in %') + feld('auftragMinuten', 'Minuten bis zum nächsten Auftrag') + feld('ausstellungFaktor', 'Mengen Weltausstellung (1 = normal)'));
+    h += teil('werte', 'Tempo, Dampf, Handel', () => feld('tempo', 'Tempo (1 = normal)') + feld('preisFaktor', 'Verkaufspreise (1 = normal)') + feld('kostenFaktor', 'Kosten (1 = normal)') + feld('preisSchwankung', 'Preisschwankung in %') + feld('grundDampf', 'Dampf ohne Kohle') + feld('dampfFaktor', 'Dampfverbrauch (1 = normal)') + feld('mindestTempo', 'Mindesttempo bei Dampfmangel in %') + feld('kohleVerbrauch', 'Kohle je Dampf und Sekunde') + feld('handMax', 'Handgriffe am Anfang') + feld('handJeStufe', 'Handgriffe je Stufe Merkzettel') + feld('auftragBonus', 'Auftragsbonus in %') + feld('auftragMinuten', 'Minuten bis zum nächsten Auftrag') + feld('ausstellungFaktor', 'Mengen Weltausstellung (1 = normal)'));
     h += teil('nacht', 'Offline und Nachtschicht', () => feld('offlineMaxStunden', 'Höchstens so viele Stunden') + feld('offlineAbSekunden', 'Pausen bis … Sekunden zählen voll') + '<div class="doppel klein"><span>Stufe: Prozent</span><span>Taler</span><span>Automaten</span></div>' + CFG.nacht.map((n, i) => `<div class="doppel"><input type="number" aria-label="Prozent Stufe ${i}" data-n="${i}|p" value="${n.p}">${i ? `<input type="number" aria-label="Taler Stufe ${i}" data-n="${i}|geld" value="${n.geld}">${n.ware ? `<input type="number" aria-label="${W(n.ware).n} Stufe ${i}" data-n="${i}|n" value="${n.n}">` : '<span></span>'}` : '<span></span><span></span>'}</div>`).join(''));
     h += teil('waren', 'Warenpreise und Zeiten', () => '<div class="doppel klein"><span>Ware</span><span>Preis</span><span>Sekunden</span></div>' + Object.keys(WAREN).map(k => `<div class="doppel"><span>${W(k).n}</span><input type="number" aria-label="Preis ${W(k).n}" data-w="${k}|p" value="${preisBasis(k)}"><input type="number" aria-label="Sekunden ${W(k).n}" data-w="${k}|z" value="${zeitBasis(k)}"></div>`).join(''));
     h += teil('admin', 'Zurücksetzen und Testen', () => `<div class="reihe">${btn('cfgreset', '', 'Standardwerte', true, 'neben')}${btn('geld', '', 'Geld verdoppeln', true, 'neben')}</div>`);
@@ -196,8 +213,8 @@ const AKTION = {
   menge(x) { kaufMenge = x === 'max' ? 'max' : +x; },
   kette(x) { kette = x; },
   rundgang() { const r = rundgang(); melde(r.ab || r.auf ? `${kurz(r.ab)} abgeholt, ${kurz(r.auf)} nachgefüllt` : 'Nichts zu holen oder zu füllen'); },
-  handstop() { handLeeren(); },
-  hand(x) { const [id, n] = x.split('|'); if (!handVormerken(id, +n)) melde(`Höchstens ${CFG.handMax} Handgriffe vormerken`, 'warn'); },
+  handweg(k) { handWeg(+k); },
+  hand(x) { const [id, n] = x.split('|'); if (!handVormerken(id, +n)) melde(`Höchstens ${handMax()} Handgriffe. Mehr gibt es unter Ausbau: Merkzettel`, 'warn'); },
   leeren(id) { const m = S.maschinen[id], n = Math.min(m.aus, Math.max(0, lagerMax() - S.lager[m.prod])); m.aus -= n; insLager(m.prod, n); if (!n) melde('Lager ist voll', 'warn'); },
   helfer(x) { const [id, s] = x.split('|'); if (setzeHelfer(id, +s) && +s) { rundgang(); melde(`${HELFER[s].n} arbeitet jetzt hier`); } },
   frieda(id) { S.mechanikAn = S.mechanikAn === id ? null : id; },
@@ -237,7 +254,7 @@ const AKTION = {
 function ladeStand(t) { let d; try { d = JSON.parse(t); if (!d.maschinen || !d.lager || typeof d.geld !== 'number') throw 0; } catch (e) { melde('Das ist kein Volldampf-Spielstand', 'warn'); return; } frage('Spielstand laden?', 'Der jetzige Stand wird ersetzt.', 'Laden', () => { laden(d); S.zuletzt = Date.now(); letzte = performance.now(); oeffne(null, null); sichere(); melde('Spielstand geladen'); }); }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; druck = false; AKTION[b.dataset.a](b.dataset.x || ''); kopf(); blatt(); });
-document.addEventListener('pointerdown', e => { if ($('blatt').contains(e.target)) druck = true; });
+document.addEventListener('pointerdown', e => { if ($('blatt').contains(e.target) || $('arbeit').contains(e.target)) druck = true; });
 for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => setTimeout(() => { druck = false; }, 60));
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset; if (t.id === 'datei') { const f = t.files[0]; t.value = ''; if (f) f.text().then(ladeStand); return; }
@@ -245,7 +262,7 @@ document.addEventListener('change', e => {
   const mind = d.c === 'tempo' || d.c === 'kostenFaktor' || d.c === 'ausstellungFaktor' || (d.w && d.w.endsWith('|z')) ? 0.01 : d.c === 'handMax' || d.c === 'auftragMinuten' ? 1 : 0;
   if (!isFinite(v) || v < mind) { melde('Bitte eine gültige Zahl eintragen', 'warn'); $('blattinhalt')._h = ''; t.blur(); return; }
   if (d.c) CFG[d.c] = v; else if (d.n) { const [i, k] = d.n.split('|'); CFG.nacht[i][k] = v; } else { const [k, q] = d.w.split('|'); (CFG.waren[k] = CFG.waren[k] || {})[q] = v; }
-  try { localStorage.setItem(SC, JSON.stringify(CFG)); } catch (x) {} melde('Gespeichert');
+  try { CFG.stand = 101; localStorage.setItem(SC, JSON.stringify(CFG)); } catch (x) {} melde('Gespeichert');
 });
 
 /* ---------- Karte bedienen ---------- */
@@ -294,7 +311,7 @@ function runde(t) {
   if (sichZeit > 5) { sichZeit = 0; sichere(); }
 }
 function start() {
-  try { const c = JSON.parse(localStorage.getItem(SC)); if (c) { CFG = Object.assign(JSON.parse(JSON.stringify(STANDARD)), c); CFG.waren = CFG.waren || {}; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem(SC)); if (c) { CFG = Object.assign(JSON.parse(JSON.stringify(STANDARD)), c); CFG.waren = CFG.waren || {}; if (!c.stand) { if (CFG.handMax === 10) CFG.handMax = 20; } } } catch (e) {}
   leinwand = $('welt'); G = leinwand.getContext('2d'); let da = null;
   try { da = localStorage.getItem(SP); if (da) laden(da); } catch (e) { try { localStorage.setItem(SP + '_defekt', da); } catch (x) {} da = null; }
   if (!da) neuesSpiel();

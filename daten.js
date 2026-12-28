@@ -1,4 +1,4 @@
-/* Volldampf 1.0 – Waren, Maschinen, Startwerte */
+/* Volldampf 1.0.1 – Waren, Maschinen, Startwerte */
 'use strict';
 
 /* ============ HIER ANPASSEN (Standardwerte) ============
@@ -12,7 +12,8 @@ const STANDARD = {
   dampfFaktor: 1,        // Dampfverbrauch der Maschinen
   mindestTempo: 20,      // so viel Prozent Tempo bleibt bei Dampfmangel
   kohleVerbrauch: 0.004, // Kohle pro Dampf und Sekunde im Kesselhaus
-  handMax: 10,           // so viele Handgriffe kann man vormerken
+  handMax: 20,           // so viele Handgriffe kann man am Anfang vormerken
+  handJeStufe: 10,       // so viele kommen je Stufe Merkzettel dazu
   offlineMaxStunden: 24, // länger wird Abwesenheit nicht gerechnet
   offlineAbSekunden: 60, // kürzere Pausen zählen voll
   auftragBonus: 50,      // Aufschlag auf den Warenwert in Prozent
@@ -87,6 +88,7 @@ const PLATZ_KOSTEN = [0, 0, 0, 0, 0, 0, 800, 2500, 6000, 12000, 22000, 40000, 70
 
 const AUSBAU = {
   hand:  { n: 'Handgeschick',     max: 15, k: 60,   w: 2,   t: 'Du arbeitest schneller.' },
+  merk:  { n: 'Merkzettel',       max: 8,  k: 80,   w: 2.2, t: 'Mehr Handgriffe vormerken.' },
   lager: { n: 'Lagerregale',      max: 40, k: 150,  w: 2.1, t: 'Mehr Platz je Ware.' },
   band:  { n: 'Bandantrieb',      max: 30, k: 500,  w: 2.3, t: 'Förderbänder schaffen mehr.' },
   spar:  { n: 'Dampfsparventile', max: 12, k: 3000, w: 2.6, t: 'Maschinen brauchen weniger Dampf.' }

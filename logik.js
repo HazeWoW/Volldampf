@@ -1,4 +1,4 @@
-/* Volldampf 1.0 – Spiellogik (ohne Anzeige) */
+/* Volldampf 1.0.1 – Spiellogik (ohne Anzeige) */
 'use strict';
 if (typeof module !== 'undefined') Object.assign(globalThis, require('./daten.js'));
 
@@ -17,7 +17,7 @@ function neuesSpiel() {
   for (const k in WAREN) { lager[k] = 0; gesamt[k] = 0; }
   S = {
     v: 1, geld: 0, verdient: 0, lager, gesamt, maschinen: {}, plaetze: 6,
-    kh: { lvl: 0, kohle: 0 }, ausbau: { hand: 0, lager: 0, band: 0, spar: 0 }, nacht: 0,
+    kh: { lvl: 0, kohle: 0 }, ausbau: { hand: 0, merk: 0, lager: 0, band: 0, spar: 0 }, nacht: 0,
     leute: { haendler: 0, mechanik: 0, heizer: 0, erfinderin: 0 }, mechanikAn: null,
     hand: [], handProg: 0, handLaeuft: false,
     auftraege: [], auftragZeit: 60, auftraegeFertig: 0,
@@ -35,6 +35,7 @@ const kosten = x => Math.ceil(x * CFG.kostenFaktor);
 const rabatt = () => 1 - 0.03 * S.leute.erfinderin;
 const lagerMax = () => Math.floor(60 * Math.pow(1.5, S.ausbau.lager));
 const bandRate = () => 1 * Math.pow(1.4, S.ausbau.band) * CFG.tempo;
+const handMax = () => CFG.handMax + CFG.handJeStufe * S.ausbau.merk;
 const handTempo = () => 1 + 0.2 * S.ausbau.hand;
 
 function welle(k, t) {
@@ -139,10 +140,10 @@ function trenne(von, zu) {
 
 /* ---------- Handarbeit ---------- */
 function handVormerken(id, n) {
-  const frei = CFG.handMax - S.hand.reduce((a, h) => a + h.n, 0);
+  const frei = handMax() - S.hand.reduce((a, h) => a + h.n, 0);
   n = Math.min(n, frei); if (n <= 0) return 0;
   const l = S.hand[S.hand.length - 1];
-  if (l && l.id === id) l.n += n; else S.hand.push({ id, n });
+  if (l && l.id === id) l.n += n; else S.hand.push({ id, n, k: S.id++ });
   return n;
 }
 function handLeeren(id) {
@@ -153,6 +154,17 @@ function handLeeren(id) {
   }
   S.hand = id ? S.hand.filter(h => h.id !== id) : [];
 }
+/* Einen einzelnen Eintrag der Arbeitsliste entfernen */
+function handWeg(k) {
+  const i = S.hand.findIndex(h => h.k === k); if (i < 0) return;
+  if (i === 0 && S.handLaeuft) {
+    const m = S.maschinen[S.hand[0].id];
+    if (m) for (const q in W(m.prod).e || {}) insLager(q, W(m.prod).e[q]);
+    S.handLaeuft = false; S.handProg = 0;
+  }
+  S.hand.splice(i, 1);
+}
+const handZahl = () => S.hand.reduce((a, h) => a + h.n, 0);
 const fehltImLager = p => Object.keys(W(p).e || {}).filter(k => S.lager[k] < W(p).e[k]);
 function handTick(dt) {
   let rest = dt, schutz = 50;
@@ -368,8 +380,10 @@ function laden(roh) {
   const d = typeof roh === 'string' ? JSON.parse(roh) : roh;
   if (!d || !d.maschinen || !d.lager || typeof d.geld !== 'number') throw new Error('Kein Volldampf-Spielstand');
   neuesSpiel(); const n = S;
-  S = Object.assign(n, d);
+  const ausbau = Object.assign({}, n.ausbau, d.ausbau); // neue Ausbauten in alten Spielständen ergänzen
+  S = Object.assign(n, d); S.ausbau = ausbau;
   for (const k in WAREN) { S.lager[k] = S.lager[k] || 0; S.gesamt[k] = S.gesamt[k] || 0; }
+  S.hand.forEach(h => { if (!h.k) h.k = S.id++; });
   return S;
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { hole: () => S, CFG, neuesSpiel, tick, baue, kBau, kTempo, kAusbeute, kAusbau, kKessel, kPlatz, kBand, kLeute, zahle, handVormerken, rundgang, setzeHelfer, verbinde, zieleFuer, engpass, abliefern, exponat, schauBedarf, offline, kaufeNacht, lagerMax, bandRate, preis, verdiene, bedienTempo, vollRate, freiePlaetze, bekannt, dampf, auftragLiefern, einnahme, fehltImLager, khMax, nachtProzent, laden, schauFortschritt, dampfBedarf, handLeeren, abreissen });

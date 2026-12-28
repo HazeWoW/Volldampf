@@ -1,4 +1,4 @@
-/* Volldampf 1.0 – Werkshalle zeichnen */
+/* Volldampf 1.0.1 – Werkshalle zeichnen */
 'use strict';
 const ZB = 150, ZH = 170, RAND = 30, WB = ZB * 5 + RAND * 2, WH = ZH * 8 + 54;
 const M_ORTE = {}; // id -> {c, r}
@@ -232,7 +232,7 @@ function bodenZeichnen(px) {
 
 /* ---------- Kamera und Bild ---------- */
 const kam = { x: 0, y: 0, z: 1, min: .3 }; let leinwand, G, DPR = 1, uhrzeit = 0, wahlZiele = null, gewaehlt = null; const lauf = {};
-const oben = () => document.getElementById('kopf').offsetHeight + 48, unten = () => 120;
+const oben = () => document.getElementById('kopf').offsetHeight + 48, unten = () => S.hand.length ? 174 : 120;
 function groesse() {
   DPR = Math.min(2.5, window.devicePixelRatio || 1); leinwand.width = innerWidth * DPR; leinwand.height = innerHeight * DPR;
   kam.min = Math.min(innerWidth / WB, (innerHeight - oben() - 60) / WH); if (kam.z < kam.min || !kam.fertig) { kam.fertig = 1; kam.z = Math.min(1.1, innerWidth / WB); kam.x = (WB - innerWidth / kam.z) / 2; kam.y = -oben() / kam.z; } klemme();
