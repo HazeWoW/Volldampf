@@ -1,4 +1,4 @@
-/* Volldampf 1.0.1 – Spiellogik (ohne Anzeige) */
+/* Volldampf 1.1 – Spiellogik (ohne Anzeige) */
 'use strict';
 if (typeof module !== 'undefined') Object.assign(globalThis, require('./daten.js'));
 
@@ -35,6 +35,7 @@ const kosten = x => Math.ceil(x * CFG.kostenFaktor);
 const rabatt = () => 1 - 0.03 * S.leute.erfinderin;
 const lagerMax = () => Math.floor(60 * Math.pow(1.5, S.ausbau.lager));
 const bandRate = () => 1 * Math.pow(1.4, S.ausbau.band) * CFG.tempo;
+const tragRate = () => bandRate() * CFG.tragAnteil / 100;
 const handMax = () => CFG.handMax + CFG.handJeStufe * S.ausbau.merk;
 const handTempo = () => 1 + 0.2 * S.ausbau.hand;
 
@@ -84,6 +85,21 @@ function zahle(x) { if (S.geld < x) return false; S.geld -= x; return true; }
 function verdiene(x) { S.geld += x; S.verdient += x; }
 const einnahme = { summe: 0, zeit: 0, proMin: 0 };
 
+/* ---------- Orte in der Halle ---------- */
+/* Die Halle wächst mit: nur so viele Reihen, wie Plätze offen sind */
+const hallenReihen = () => Math.min(5, Math.ceil((S.plaetze + 1) / 5));
+const FEST = {}; ROH.length && ['holz', 'kupfererz', 'zinkerz', 'kohle', 'lehm', 'sand', 'eisenerz', 'kalk', 'kautschuk'].forEach((k, i) => { FEST['f_' + k] = { c: i % 5, r: Math.floor(i / 5) }; });
+FEST.kh = { c: 4, r: 1 };
+for (let i = 0; i < 25; i++) FEST['p' + i] = { c: i % 5, r: 2 + Math.floor(i / 5) };
+function ort(id) {
+  if (FEST[id]) return FEST[id];
+  const r = 2 + hallenReihen();
+  return id === 'lager' ? { c: 0.5, r, breit: 2 } : id === 'verkauf' ? { c: 2, r } : { c: 3.5, r, breit: 2 };
+}
+/* Sekunden, die Ware auf dem Band unterwegs ist */
+const laufzeit = (a, b) => { const A = ort(a), B = ort(b); return (Math.abs(A.c - B.c) * 150 + Math.abs(A.r - B.r) * 236 + 150) / 85; };
+const unterwegs = z => z.weg.reduce((a, q) => a + q[0], 0);
+
 /* ---------- Bauen ---------- */
 const bekannt = p => W(p).s === 0 || Object.keys(W(p).e).every(k => S.gesamt[k] > 0);
 const freiePlaetze = () => { const r = []; for (let i = 0; i < S.plaetze; i++) if (!S.maschinen['p' + i]) r.push('p' + i); return r; };
@@ -92,7 +108,7 @@ function baue(p, id, gratis) {
   if (S.maschinen[id]) return false;
   if (!gratis && !zahle(kBau(p))) return false;
   const e = {}; for (const k in W(p).e || {}) e[k] = 0;
-  S.maschinen[id] = { id, prod: p, lvl: 0, yld: 0, auto: 0, ein: e, aus: 0, rest: 0, prog: 0, prio: 1, ziele: [], st: 'hand', ausl: 0 };
+  S.maschinen[id] = { id, prod: p, lvl: 0, yld: 0, auto: 0, ein: e, aus: 0, rest: 0, prog: 0, prio: 1, ziele: [], st: 'hand', ausl: 0, tr: {}, holen: true };
   return true;
 }
 function insLager(k, n) { S.lager[k] += n; }
@@ -104,8 +120,9 @@ function abreissen(id) {
   S.geld += Math.floor(kBau(m.prod) / 2);
   if (S.mechanikAn === id) S.mechanikAn = null;
   handLeeren(id);
+  for (const z of m.ziele) insLager(m.prod, unterwegs(z));
   delete S.maschinen[id];
-  for (const o of Object.values(S.maschinen)) o.ziele = o.ziele.filter(z => z.zu !== id);
+  for (const o of Object.values(S.maschinen)) o.ziele = o.ziele.filter(z => { if (z.zu === id) insLager(o.prod, unterwegs(z)); return z.zu !== id; });
   return true;
 }
 function setzeHelfer(id, stufe) {
@@ -127,14 +144,14 @@ function zieleFuer(m) {
 function verbinde(von, zu) {
   const m = S.maschinen[von];
   if (!m || !zieleFuer(m).includes(zu) || !zahle(kBand())) return false;
-  m.ziele.push({ zu, acc: 0, fluss: 0 });
+  m.ziele.push({ zu, acc: 0, fluss: 0, weg: [], pause: 0 });
   const rang = z => z.zu === 'verkauf' ? 2 : z.zu === 'lager' ? 1 : z.zu === 'kh' ? -1 : 0;
   m.ziele.sort((a, b) => rang(a) - rang(b));
   return true;
 }
 function trenne(von, zu) {
   const m = S.maschinen[von], n = m.ziele.length;
-  m.ziele = m.ziele.filter(z => z.zu !== zu);
+  m.ziele = m.ziele.filter(z => { if (z.zu === zu) insLager(m.prod, unterwegs(z)); return z.zu !== zu; });
   if (m.ziele.length < n) S.geld += Math.floor(kBand() / 2);
 }
 
@@ -165,7 +182,9 @@ function handWeg(k) {
   S.hand.splice(i, 1);
 }
 const handZahl = () => S.hand.reduce((a, h) => a + h.n, 0);
-const fehltImLager = p => Object.keys(W(p).e || {}).filter(k => S.lager[k] < W(p).e[k]);
+/* Handarbeit nimmt zuerst, was an der Maschine liegt, dann aus dem Lager */
+const vorrat = (m, k) => m.ein[k] + S.lager[k];
+const fehltZurArbeit = m => Object.keys(m.ein).filter(k => vorrat(m, k) < W(m.prod).e[k]);
 function handTick(dt) {
   let rest = dt, schutz = 50;
   while (S.hand.length && rest > 0 && schutz--) {
@@ -173,45 +192,35 @@ function handTick(dt) {
     if (!m) { S.hand.shift(); S.handLaeuft = false; continue; }
     const w = W(m.prod);
     if (!S.handLaeuft) {
-      const f = fehltImLager(m.prod);
-      if (f.length) { melde(`${w.m}: Es fehlt ${f.map(k => W(k).n).join(' und ')}`, 'warn'); S.hand.shift(); continue; }
-      if (S.lager[m.prod] >= lagerMax()) { melde(`Lager voll: ${w.n}`, 'warn'); S.hand.shift(); continue; }
-      for (const k in w.e || {}) S.lager[k] -= w.e[k];
+      const f = fehltZurArbeit(m);
+      if (f.length) { melde(`${w.m}: ${esFehlt(f)}`, 'warn'); S.hand.shift(); continue; }
+      if (S.lager[m.prod] >= lagerMax() && !(m.ziele.length && m.aus < ausMax(m))) { melde(`Lager voll: ${w.n}`, 'warn'); S.hand.shift(); continue; }
+      for (const k in m.ein) { const n = Math.min(m.ein[k], w.e[k]); m.ein[k] -= n; S.lager[k] -= w.e[k] - n; }
       S.handLaeuft = true; S.handProg = 0;
     }
     const v = maschTempo(m) * handTempo() / zeitBasis(m.prod), noetig = (1 - S.handProg) / v;
     if (noetig > rest) { S.handProg += rest * v; rest = 0; break; }
     rest -= noetig;
     m.rest += menge(m); const n = Math.floor(m.rest + 1e-9); m.rest -= n;
-    insLager(m.prod, n); S.gesamt[m.prod] += n;
+    if (m.ziele.length && m.aus < ausMax(m)) m.aus += n; else insLager(m.prod, n); // mit Band geht es weiter, sonst direkt ins Lager
+    S.gesamt[m.prod] += n;
     S.handLaeuft = false; S.handProg = 0; h.n--;
     if (h.n <= 0) S.hand.shift();
   }
 }
-/* Alles abholen und Eingänge aus dem Lager füllen */
-function rundgang() {
-  let ab = 0, auf = 0; const max = lagerMax();
-  for (const m of Object.values(S.maschinen)) {
-    if (m.aus > 0) { const n = Math.min(m.aus, Math.max(0, max - S.lager[m.prod])); m.aus -= n; insLager(m.prod, n); ab += n; }
-  }
-  for (const m of Object.values(S.maschinen)) {
-    if (!bedienTempo(m)) continue;
-    for (const k in m.ein) {
-      const n = Math.min(Math.floor(S.lager[k]), puffer(m) * W(m.prod).e[k] - m.ein[k]);
-      if (n > 0) { m.ein[k] += n; S.lager[k] -= n; auf += n; }
-    }
-  }
-  if (S.kh.lvl) { const n = Math.min(Math.floor(S.lager.kohle), Math.floor(khMax() - S.kh.kohle)); if (n > 0) { S.kh.kohle += n; S.lager.kohle -= n; auf += n; } }
-  return { ab, auf };
-}
-
 /* ---------- Simulation ---------- */
 const dampf = { bedarf: 0, kap: 0, faktor: [1, 1, 1] };
-let drehung = 0;
+/* Träger schaffen je Ware nur eine kleine Menge pro Sekunde */
+function tragen(m, was, menge, hoechstens) {
+  if (!m.tr) m.tr = {};
+  if (hoechstens <= 0) return 0;
+  const a = Math.min((m.tr[was] || 0) + menge, Math.max(1, menge)), n = Math.min(Math.floor(a + 1e-9), hoechstens);
+  m.tr[was] = a - n; return n;
+}
 
 function tick(dt, bericht) {
   const ms = Object.values(S.maschinen);
-  S.spielzeit += dt; drehung++;
+  S.spielzeit += dt;
   // Dampf verteilen
   const b = [0, 0, 0];
   for (const m of ms) {
@@ -255,30 +264,53 @@ function tick(dt, bericht) {
     if (bericht && bedienTempo(m) && !lief) { const q = bericht.stand[m.id] || (bericht.stand[m.id] = { t: 0 }); q.t += dt; q.st = m.st; q.was = m.was; }
   }
 
-  // Bänder
-  const rate = bandRate(), max = lagerMax();
+  // Was unterwegs ist, kommt voran und kommt an
+  const rate = bandRate(), max = lagerMax(), trage = tragRate() * dt, kommt = {};
+  for (const m of ms) for (const q of m.ziele) {
+    let an = 0;
+    for (const w of q.weg) w[1] -= dt;
+    while (q.weg.length && q.weg[0][1] <= 0) an += q.weg.shift()[0];
+    if (an) {
+      if (q.zu === 'verkauf') { const g = an * preis(m.prod); verdiene(g); if (bericht) bericht.geld += g; else einnahme.summe += g; }
+      else if (q.zu === 'lager') insLager(m.prod, an);
+      else if (q.zu === 'kh') S.kh.kohle += an;
+      else S.maschinen[q.zu].ein[m.prod] += an;
+    }
+    q.fluss += (an / dt - q.fluss) * Math.min(1, dt / 15);
+    if (q.zu !== 'verkauf' && q.weg.length) { const k = q.zu + '|' + m.prod; kommt[k] = (kommt[k] || 0) + unterwegs(q); }
+  }
+  const platzBei = (zu, p) => {
+    const k = kommt[zu + '|' + p] || 0;
+    if (zu === 'verkauf') return 1e15;
+    if (zu === 'lager') return Math.floor(max - S.lager[p] - k);
+    if (zu === 'kh') return Math.floor(khMax() - S.kh.kohle - k);
+    const o = S.maschinen[zu]; return puffer(o) * W(o.prod).e[p] - o.ein[p] - k;
+  };
+  // Neues auf die Bänder: Kesselhaus zuerst, dann reihum Maschinen und Lager, zuletzt der Handel
   for (const m of ms) {
-    const z = m.ziele, l = z.length; if (!l) continue;
-    let nm = 0; for (const q of z) { q.acc = Math.min(q.acc + rate * dt, Math.max(1, rate * Math.max(1, dt))); q.neu = 0; if (q.zu !== 'verkauf') nm++; }
-    for (let i = 0; i < l && m.aus > 0; i++) {
-      // Kesselhaus zuerst, dann reihum Maschinen und Lager, zuletzt der Handel
-      const kh = z[0].zu === 'kh' ? 1 : 0;
-      const q = i < kh || i >= nm ? z[i] : z[kh + (i - kh + drehung) % (nm - kh)];
-      let platz;
-      if (q.zu === 'verkauf') platz = 1e15;
-      else if (q.zu === 'lager') platz = max - S.lager[m.prod];
-      else if (q.zu === 'kh') platz = Math.floor(khMax() - S.kh.kohle);
-      else { const o = S.maschinen[q.zu]; platz = (bedienTempo(o) ? puffer(o) : 10) * W(o.prod).e[m.prod] - o.ein[m.prod]; }
+    const z = m.ziele, l = z.length; let nm = 0, voll = true;
+    for (const q of z) { q.acc = Math.min(q.acc + rate * dt, Math.max(1, rate * Math.max(1, dt))); q.pause -= dt; if (q.zu !== 'verkauf') nm++; }
+    const kh = l && z[0].zu === 'kh' ? 1 : 0, reihum = nm - kh;
+    for (let i = 0; i < l; i++) {
+      const x = i < kh || i >= nm ? i : kh + (i - kh + (m.rr || 0)) % reihum, q = z[x], platz = platzBei(q.zu, m.prod);
+      if (platz > 0) voll = false;
+      if (m.aus <= 0 || platz <= 0 || q.pause > 0) continue;
       let n = Math.min(m.aus, platz, Math.floor(q.acc));
       if (i >= kh && i < nm - 1) n = Math.min(n, Math.ceil(m.aus / (nm - i)));
+      if (i >= nm && nm && z.slice(0, nm).some(b => b.pause > 0 && platzBei(b.zu, m.prod) > 0)) continue; // Handel wartet, bis alle anderen versorgt sind
       if (n <= 0) continue;
-      m.aus -= n; q.acc -= n; q.neu = n;
-      if (q.zu === 'verkauf') { const g = n * preis(m.prod); verdiene(g); if (bericht) bericht.geld += g; else einnahme.summe += g; }
-      else if (q.zu === 'lager') insLager(m.prod, n);
-      else if (q.zu === 'kh') S.kh.kohle += n;
-      else S.maschinen[q.zu].ein[m.prod] += n;
+      const t = laufzeit(m.id, q.zu);
+      m.aus -= n; q.acc -= n; q.weg.push([n, t, t]); q.pause = 0.7;
+      const k = q.zu + '|' + m.prod; kommt[k] = (kommt[k] || 0) + n;
+      if (i >= kh && i < nm) m.rr = (x - kh + 1) % reihum;
     }
-    for (const q of z) q.fluss += (q.neu / dt - q.fluss) * Math.min(1, dt / 15);
+    // Ohne freies Band trägt jemand die Ware ins Lager
+    if (voll && m.aus > 0) { const n = tragen(m, 'aus', trage, Math.min(m.aus, platzBei('lager', m.prod))); m.aus -= n; insLager(m.prod, n); }
+  }
+  // Fehlendes aus dem Lager holen
+  if (S.kh.lvl && S.lager.kohle >= 1) { const n = tragen(S.kh, 'ein', trage, Math.min(Math.floor(S.lager.kohle), platzBei('kh', 'kohle'))); S.lager.kohle -= n; S.kh.kohle += n; }
+  for (const m of ms) if (bedienTempo(m) && m.holen !== false) for (const k in m.ein) {
+    const n = tragen(m, k, trage, Math.min(Math.floor(S.lager[k]), platzBei(m.id, k))); S.lager[k] -= n; m.ein[k] += n;
   }
 
   if (S.schau.auto) abliefern();
@@ -356,6 +388,18 @@ function offline(sek) {
   return b;
 }
 
+/* Warum auf einem Band nichts läuft */
+const MEHRZAHL = ['bretter', 'ziegel', 'gummi', 'zahnrad', 'rohr', 'feuerung', 'aufzieh', 'ventil', 'kolben', 'uhrwerk', 'manometer', 'kessel', 'dampfautomat', 'dampfmaschine', 'roboter', 'lokomotive'];
+const fehltText = k => `${W(k).n} ${MEHRZAHL.includes(k) ? 'fehlen' : 'fehlt'}`;
+const esFehlt = l => `Es ${l.length > 1 || MEHRZAHL.includes(l[0]) ? 'fehlen' : 'fehlt'} ${l.map(k => W(k).n).join(' und ')}`;
+function bandGrund(m, z) {
+  if (z.weg.length) return '';
+  if (m.aus > 0) return z.zu === 'verkauf' ? 'wird woanders gebraucht' : 'Ziel ist voll';
+  if (!bedienTempo(m)) return 'kein Automat';
+  if (m.st === 'fehlt') return fehltText(m.was);
+  return z.zu === 'verkauf' && m.ziele.length > 1 ? 'nichts übrig' : 'wartet auf Ware';
+}
+
 /* ---------- Engpass suchen ---------- */
 /* Geht von einer Maschine rückwärts, bis die eigentliche Ursache gefunden ist. */
 function engpass(id, tiefe = 0) {
@@ -368,7 +412,7 @@ function engpass(id, tiefe = 0) {
   const knapp = Object.keys(e).filter(k => m.ein[k] < Math.max(e[k], puffer(m) * e[k] * 0.15)).sort((a, b) => m.ein[a] / e[a] - m.ein[b] / e[b]);
   if (m.ausl > 0.93 || !knapp.length) return { id, art: 'tempo' };
   const k = knapp[0], quellen = Object.values(S.maschinen).filter(o => o.prod === k && o.ziele.some(z => z.zu === id));
-  if (!quellen.length) return { id, art: 'keinband', was: k };
+  if (!quellen.length) { const da = Object.values(S.maschinen).find(o => o.prod === k); return { id, art: da ? 'keinband' : 'keinemaschine', was: k, von: da && da.id }; }
   const q = quellen[0], band = q.ziele.find(z => z.zu === id);
   if (band.fluss > bandRate() * 0.9 && q.aus > 2) return { id: q.id, art: 'band', zu: id };
   if (q.ausl > 0.93) return { id: q.id, art: 'tempo' };
@@ -383,7 +427,8 @@ function laden(roh) {
   const ausbau = Object.assign({}, n.ausbau, d.ausbau); // neue Ausbauten in alten Spielständen ergänzen
   S = Object.assign(n, d); S.ausbau = ausbau;
   for (const k in WAREN) { S.lager[k] = S.lager[k] || 0; S.gesamt[k] = S.gesamt[k] || 0; }
+  for (const m of Object.values(S.maschinen)) { m.tr = m.tr || {}; if (m.holen === undefined) m.holen = true; for (const z of m.ziele) { z.weg = z.weg || []; z.pause = z.pause || 0; } }
   S.hand.forEach(h => { if (!h.k) h.k = S.id++; });
   return S;
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { hole: () => S, CFG, neuesSpiel, tick, baue, kBau, kTempo, kAusbeute, kAusbau, kKessel, kPlatz, kBand, kLeute, zahle, handVormerken, rundgang, setzeHelfer, verbinde, zieleFuer, engpass, abliefern, exponat, schauBedarf, offline, kaufeNacht, lagerMax, bandRate, preis, verdiene, bedienTempo, vollRate, freiePlaetze, bekannt, dampf, auftragLiefern, einnahme, fehltImLager, khMax, nachtProzent, laden, schauFortschritt, dampfBedarf, handLeeren, abreissen });
+if (typeof module !== 'undefined') Object.assign(module.exports, { hole: () => S, CFG, neuesSpiel, tick, baue, kBau, kTempo, kAusbeute, kAusbau, kKessel, kPlatz, kBand, kLeute, zahle, handVormerken, unterwegs, setzeHelfer, verbinde, zieleFuer, engpass, abliefern, exponat, schauBedarf, offline, kaufeNacht, lagerMax, bandRate, preis, verdiene, bedienTempo, vollRate, freiePlaetze, bekannt, dampf, auftragLiefern, einnahme, fehltZurArbeit, khMax, nachtProzent, laden, schauFortschritt, dampfBedarf, handLeeren, abreissen });

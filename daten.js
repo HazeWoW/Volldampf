@@ -1,4 +1,4 @@
-/* Volldampf 1.0.1 – Waren, Maschinen, Startwerte */
+/* Volldampf 1.1 – Waren, Maschinen, Startwerte */
 'use strict';
 
 /* ============ HIER ANPASSEN (Standardwerte) ============
@@ -13,6 +13,8 @@ const STANDARD = {
   mindestTempo: 20,      // so viel Prozent Tempo bleibt bei Dampfmangel
   kohleVerbrauch: 0.004, // Kohle pro Dampf und Sekunde im Kesselhaus
   handMax: 20,           // so viele Handgriffe kann man am Anfang vormerken
+  tragAnteil: 20,        // Tragen ohne Band: so viel Prozent vom Tempo eines Bandes
+  leisteSekunden: 4,     // danach klappt die Leiste unten von selbst weg
   handJeStufe: 10,       // so viele kommen je Stufe Merkzettel dazu
   offlineMaxStunden: 24, // länger wird Abwesenheit nicht gerechnet
   offlineAbSekunden: 60, // kürzere Pausen zählen voll
@@ -90,7 +92,7 @@ const AUSBAU = {
   hand:  { n: 'Handgeschick',     max: 15, k: 60,   w: 2,   t: 'Du arbeitest schneller.' },
   merk:  { n: 'Merkzettel',       max: 8,  k: 80,   w: 2.2, t: 'Mehr Handgriffe vormerken.' },
   lager: { n: 'Lagerregale',      max: 40, k: 150,  w: 2.1, t: 'Mehr Platz je Ware.' },
-  band:  { n: 'Bandantrieb',      max: 30, k: 500,  w: 2.3, t: 'Förderbänder schaffen mehr.' },
+  band:  { n: 'Bandantrieb',      max: 30, k: 500,  w: 2.3, t: 'Bänder und Träger schaffen mehr.' },
   spar:  { n: 'Dampfsparventile', max: 12, k: 3000, w: 2.6, t: 'Maschinen brauchen weniger Dampf.' }
 };
 

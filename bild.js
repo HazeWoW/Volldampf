@@ -1,11 +1,9 @@
-/* Volldampf 1.0.1 – Werkshalle zeichnen */
+/* Volldampf 1.1 – Werkshalle zeichnen */
 'use strict';
-const ZB = 150, ZH = 170, RAND = 30, WB = ZB * 5 + RAND * 2, WH = ZH * 8 + 54;
-const M_ORTE = {}; // id -> {c, r}
-['holz', 'kupfererz', 'zinkerz', 'kohle', 'lehm', 'sand', 'eisenerz', 'kalk', 'kautschuk'].forEach((k, i) => { M_ORTE['f_' + k] = { c: i % 5, r: Math.floor(i / 5) }; });
-M_ORTE.kh = { c: 4, r: 1 };
-for (let i = 0; i < 25; i++) M_ORTE['p' + i] = { c: i % 5, r: 2 + Math.floor(i / 5) };
-M_ORTE.lager = { c: 0.5, r: 7, breit: 2 }; M_ORTE.verkauf = { c: 2, r: 7 }; M_ORTE.schau = { c: 3.5, r: 7, breit: 2 };
+const ZB = 150, ZH = 236, RAND = 30, WB = ZB * 5 + RAND * 2;
+const orteListe = () => Object.keys(FEST).filter(id => FEST[id].r < 2 + hallenReihen()).concat('lager', 'verkauf', 'schau');
+const uR = () => 2 + hallenReihen(), welthoehe = () => ZH * uR() + 18 + 118 + 36;
+const hoehe = () => document.getElementById('app').offsetHeight || innerHeight;
 const mx = o => RAND + ZB * (o.c + 0.5), my = o => 18 + ZH * o.r + 118;
 
 const T = Math.PI * 2;
@@ -200,72 +198,115 @@ function bauplatz(g, x, y, name, zeichen, matt) {
 
 /* ---------- Bänder ---------- */
 const hash = s => { let h = 0; for (const c of s) h = (h * 33 + c.charCodeAt(0)) % 9973; return h; };
+const GANG = 86; // Abstand Maschine → Gang mit den Bändern
 function weg(von, zu) {
-  const A = M_ORTE[von], B = M_ORTE[zu], h = hash(von), o1 = (h % 5 - 2) * 6.5, o2 = (h % 7 - 3) * 4.2, x1 = mx(A) + 26, ya = my(A), a1 = ya + 25 + o1;
-  if (B.r === 7) { const x2 = mx(B) + (h % 9 - 4) * (B.breit ? 18 : 8), a2 = 18 + ZH * 6 + 118 + 25 + o1, ende = my(B) - 60; if (A.r === 6) return [[x1, ya], [x1, a1], [x2, a1], [x2, ende]]; const v = RAND + ZB * Math.min(4, Math.max(1, x2 > x1 ? A.c + 1 : A.c)) + o2; return [[x1, ya], [x1, a1], [v, a1], [v, a2], [x2, a2], [x2, ende]]; }
+  const A = ort(von), B = ort(zu), h = hash(von), o1 = (h % 5 - 2) * 6.5, o2 = (h % 7 - 3) * 4.2, x1 = mx(A) + 26, ya = my(A), a1 = ya + GANG + o1;
+  const v = x2 => RAND + ZB * Math.min(4, Math.max(1, x2 > x1 ? A.c + 1 : A.c)) + o2;
+  if (B.r === uR()) { const x2 = mx(B) + (h % 9 - 4) * (B.breit ? 18 : 8), a2 = 18 + ZH * (uR() - 1) + 118 + GANG + o1, ende = my(B) - 60; if (A.r === uR() - 1) return [[x1, ya], [x1, a1], [x2, a1], [x2, ende]]; return [[x1, ya], [x1, a1], [v(x2), a1], [v(x2), a2], [x2, a2], [x2, ende]]; }
   const x2 = mx(B) - 26 + (h % 3 - 1) * 9, yb = my(B); if (A.r === B.r) return [[x1, ya], [x1, a1], [x2, a1], [x2, yb]];
-  const v = RAND + ZB * Math.min(4, Math.max(1, x2 > x1 ? A.c + 1 : A.c)) + o2, a2 = yb + 25 + o1; return [[x1, ya], [x1, a1], [v, a1], [v, a2], [x2, a2], [x2, yb]];
+  const a2 = yb + GANG + o1; return [[x1, ya], [x1, a1], [v(x2), a1], [v(x2), a2], [x2, a2], [x2, yb]];
 }
 let baender = [], bandKey = '', boden = null, bodenKey = '';
 function baenderNeu() {
   const k = Object.values(S.maschinen).map(m => m.id + m.prod + m.auto + m.ziele.map(z => z.zu).join()).join(';') + S.plaetze + S.kh.lvl;
   if (k === bandKey) return; bandKey = k; bodenKey = ''; baender = [];
-  for (const m of Object.values(S.maschinen)) for (const z of m.ziele) { const p = weg(m.id, z.zu); let l = 0; const seg = []; for (let i = 1; i < p.length; i++) { const d = Math.abs(p[i][0] - p[i - 1][0]) + Math.abs(p[i][1] - p[i - 1][1]); seg.push([p[i - 1][0], p[i - 1][1], Math.sign(p[i][0] - p[i - 1][0]), Math.sign(p[i][1] - p[i - 1][1]), l, l + d]); l += d; } baender.push({ m, z, p, seg, l, f: WAREN[m.prod].f }); }
+  for (const m of Object.values(S.maschinen)) for (const z of m.ziele) { const p = weg(m.id, z.zu); let l = 0; const seg = []; for (let i = 1; i < p.length; i++) { const d = Math.abs(p[i][0] - p[i - 1][0]) + Math.abs(p[i][1] - p[i - 1][1]); seg.push([p[i - 1][0], p[i - 1][1], Math.sign(p[i][0] - p[i - 1][0]), Math.sign(p[i][1] - p[i - 1][1]), l, l + d]); l += d; } {
+      // Platz für das Schild: das längste waagerechte Stück
+      let best = seg[0]; for (const q of seg) if (q[2] && (!best[2] || q[5] - q[4] > best[5] - best[4])) best = q;
+      const mi = (best[5] - best[4]) / 2; baender.push({ m, z, p, seg, l, f: WAREN[m.prod].f, sx: best[0] + best[2] * mi, sy: best[1] + best[3] * mi }); } }
 }
 function bodenZeichnen(px) {
-  const k = bandKey + px; if (k === bodenKey) return; bodenKey = k; boden = boden || document.createElement('canvas'); boden.width = WB * px; boden.height = WH * px; const g = boden.getContext('2d'); g.scale(px, px);
-  const hallenOben = 18 + ZH * 2 - 8, hallenUnten = 18 + ZH * 7 - 8;
-  re(g, 0, 0, WB, WH, '#24272a'); // Hof
+  const k = bandKey + px; if (k === bodenKey) return; bodenKey = k; boden = boden || document.createElement('canvas'); boden.width = WB * px; boden.height = welthoehe() * px; const g = boden.getContext('2d'); g.scale(px, px);
+  const hallenOben = 18 + ZH * 2 - 8, hallenUnten = 18 + ZH * uR() - 8;
+  const WH = welthoehe(), reihen = hallenReihen(); re(g, 0, 0, WB, WH, '#24272a'); // Hof
   let s = 7; const z = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (const [a, b] of [[0, hallenOben], [hallenUnten, WH]]) for (let y = a; y < b; y += 13) for (let x = -(y % 26 ? 9 : 0); x < WB; x += 18) { const q = 33 + z() * 13; g.fillStyle = `rgb(${q + 4},${q + 5},${q + 7})`; g.beginPath(); g.roundRect(x + 1, y + 1, 16, 11, 3); g.fill(); }
   // Halle: Eisenplatten
   re(g, 8, hallenOben, WB - 16, hallenUnten - hallenOben, '#2b2d31'); for (let y = hallenOben; y < hallenUnten; y += 50) for (let x = 8; x < WB - 8; x += 50) { const q = 40 + z() * 9; g.fillStyle = `rgb(${q + 5},${q + 3},${q})`; const w = Math.min(49, WB - 9 - x), h = Math.min(49, hallenUnten - y - 1); g.fillRect(x, y, w, h); g.fillStyle = '#1b1c1f'; for (const [i, j] of [[4, 4], [w - 5, 4], [4, h - 5], [w - 5, h - 5]]) g.fillRect(x + i, y + j, 2, 2); }
-  for (let r = 0; r < 5; r++) { const y = 18 + ZH * (r + 2) + 143; re(g, 8, y - 20, WB - 16, 40, '#0003'); } // Gänge
+  for (let r = 0; r < reihen; r++) { const y = 18 + ZH * (r + 2) + 118 + GANG; re(g, 8, y - 20, WB - 16, 40, '#0003'); } // Gänge
   // Rückwand mit Fenstern
   re(g, 8, hallenOben - 26, WB - 16, 30, '#5b3a30'); re(g, 8, hallenOben - 28, WB - 16, 5, '#cfa04c'); re(g, 8, hallenOben + 2, WB - 16, 4, '#1a1513'); for (let x = 26; x < WB - 40; x += 48) { g.fillStyle = '#ffb95444'; g.beginPath(); g.arc(x + 12, hallenOben - 11, 9, Math.PI, 0); g.rect(x + 3, hallenOben - 11, 18, 10); g.fill(); g.strokeStyle = '#8d6a2c'; g.lineWidth = 1.5; g.stroke(); }
   for (const x of [8, WB - 16]) re(g, x, hallenOben - 20, 8, hallenUnten - hallenOben + 20, '#6b4a34'); re(g, 8, hallenUnten - 4, WB - 16, 5, '#cfa04c');
   // Dampfrohre vom Kesselhaus
-  if (S.kh.lvl) { const X = WB - 20, y0 = my(M_ORTE.kh) - 20; let tief = 0; for (let r = 2; r < 7; r++) if (Object.values(S.maschinen).some(m => m.auto && M_ORTE[m.id].r === r)) tief = r; if (tief) { rohr(g, [[mx(M_ORTE.kh) + 50, y0], [X, y0], [X, 18 + ZH * tief + 12]], 8, '#b9652f'); for (let r = 2; r <= tief; r++) { const l = Object.values(S.maschinen).filter(m => m.auto && M_ORTE[m.id].r === r); if (!l.length) continue; const y = 18 + ZH * r + 12, xl = Math.min(...l.map(m => mx(M_ORTE[m.id]))); rohr(g, [[X, y], [xl + 40, y]], 6, '#b9652f'); for (const m of l) { const q = mx(M_ORTE[m.id]) + 40; rohr(g, [[q, y], [q, y + 80]], 5, '#c9743c'); kreis(g, q, y, 5, '#e6bd66'); } } } }
+  if (S.kh.lvl) { const X = WB - 20, y0 = my(FEST.kh) - 20; let tief = 0; for (let r = 2; r < uR(); r++) if (Object.values(S.maschinen).some(m => m.auto && ort(m.id).r === r)) tief = r; if (tief) { rohr(g, [[mx(FEST.kh) + 50, y0], [X, y0], [X, 18 + ZH * tief + 12]], 8, '#b9652f'); for (let r = 2; r <= tief; r++) { const l = Object.values(S.maschinen).filter(m => m.auto && ort(m.id).r === r); if (!l.length) continue; const y = 18 + ZH * r + 12, xl = Math.min(...l.map(m => mx(ort(m.id)))); rohr(g, [[X, y], [xl + 40, y]], 6, '#b9652f'); for (const m of l) { const q = mx(ort(m.id)) + 40; rohr(g, [[q, y], [q, y + 80]], 5, '#c9743c'); kreis(g, q, y, 5, '#e6bd66'); } } } }
   // Bänder
   g.lineJoin = 'round'; for (const [w, c] of [[13, '#0e0f11'], [11, '#8d6a2c'], [8, '#1f2125']]) for (const b of baender) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); b.p.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.stroke(); }
+  // Richtungspfeile
+  g.strokeStyle = '#c99b48'; g.lineWidth = 1.8; g.globalAlpha = .75; g.beginPath(); for (const b of baender) for (const [x, y, dx, dy, s0, e] of b.seg) for (let q = 22; q < e - s0 - 6; q += 44) { const X = x + dx * q, Y = y + dy * q; g.moveTo(X - dx * 3 - dy * 3, Y - dy * 3 - dx * 3); g.lineTo(X + dx * 2, Y + dy * 2); g.lineTo(X - dx * 3 + dy * 3, Y - dy * 3 + dx * 3); } g.stroke(); g.globalAlpha = 1;
+}
+
+/* ---------- Tafeln: was an der Maschine liegt ---------- */
+const kz = n => n < 1000 ? String(Math.floor(n)) : n < 1e6 ? (n < 1e4 ? (n / 1e3).toFixed(1).replace('.', ',') : Math.floor(n / 1e3)) + 'k' : (n / 1e6).toFixed(1).replace('.', ',') + 'M';
+function schrift(g, t, x, y, gr, f, al = 'center') { g.font = `700 ${gr}px -apple-system,system-ui,sans-serif`; g.textAlign = al; g.textBaseline = 'middle'; g.fillStyle = f; g.fillText(t, x, y); }
+function tafel(g, m, x, y, hand) {
+  const ks = Object.keys(m.ein), w = W(m.prod), bed = bedienTempo(m) > 0, b = 142, X = x - b / 2, Y = y + 14;
+  const hoch = ks.length ? 54 : 26; re(g, X, Y, b, hoch, '#15171bf0'); g.strokeStyle = '#6a5227'; g.lineWidth = 1.5; g.strokeRect(X, Y, b, hoch);
+  const n = ks.length, zb = b / Math.max(1, n);
+  ks.forEach((k, i) => {
+    const v = Math.floor(m.ein[k]), cap = puffer(m) * w.e[k], zx = X + zb * i, leer = v < w.e[k], f = leer ? '#ff8b75' : '#f3ead6';
+    if (n < 3) { g.drawImage(bildchen(k), zx + 4, Y + 3, 23, 23); schrift(g, cap < 100 ? `${v}/${cap}` : kz(v), zx + 29, Y + 15, n === 1 ? 19 : cap >= 100 ? 18 : `${v}/${cap}`.length > 4 ? 13.5 : 15.5, f, 'left'); }
+    else { g.drawImage(bildchen(k), zx + zb / 2 - 9, Y + 1, 18, 18); schrift(g, kz(v), zx + zb / 2, Y + 22, 13, f); }
+    re(g, zx + 4, Y + 28, zb - 8, 3, '#000'); re(g, zx + 4, Y + 28, (zb - 8) * Math.min(1, v / cap), 3, leer ? '#e2614a' : '#86bd70');
+  });
+  // Fortschritt und Zustand
+  const z = Y + (n ? 32 : 0), p = hand ? S.handProg : bed && m.kann ? Math.min(1, m.prog) : 0; let t, f = '#c9c2b2';
+  if (hand) { t = 'von Hand'; f = '#f1d28f'; } else if (!bed) t = 'kein Automat';
+  else if (m.st === 'fehlt') { t = fehltText(m.was); f = '#ff8b75'; } else if (m.st === 'voll') { t = 'Ausgang voll'; f = '#ff8b75'; } else if (m.st === 'dampf') { t = 'wenig Dampf'; f = '#f0a63c'; }
+  else { t = kz(vollRate(m) * m.ausl * 60) + ' pro Min.'; f = '#9fd98a'; }
+  if (p) { re(g, X + 1, z + 1, (b - 2) * p, hoch - (n ? 33 : 2), '#7a5a24aa'); } schrift(g, t, x, z + 11.5, t.length > 15 ? 13.5 : 16, f);
+}
+const schilder = [];
+function bandSchild(g, b) {
+  const n = unterwegs(b.z), a = n ? `${kz(n)} unterwegs` : 'steht still', c = n ? `${b.z.fluss * 60 < 10 ? (b.z.fluss * 60).toFixed(1).replace('.', ',') : kz(b.z.fluss * 60)} pro Min.` : bandGrund(b.m, b.z);
+  g.font = '700 14px -apple-system,system-ui,sans-serif'; const w = Math.max(84, g.measureText(c).width + 12, g.measureText(a).width + 12), X = Math.max(4, Math.min(WB - w - 4, b.sx - w / 2)), Y = b.sy - 17;
+  if (schilder.some(q => X < q[0] + q[2] + 3 && q[0] < X + w + 3 && Math.abs(q[1] - Y) < 36)) return; // Schilder nie übereinander
+  schilder.push([X, Y, w]);
+  re(g, X, Y, w, 34, '#1b1d21f4'); g.strokeStyle = b.f; g.lineWidth = 2; g.strokeRect(X, Y, w, 34); schrift(g, a, X + w / 2, b.sy - 8, 14, n ? '#f3ead6' : '#ffb08f'); schrift(g, c, X + w / 2, b.sy + 8, 13, '#c9c2b2');
 }
 
 /* ---------- Kamera und Bild ---------- */
 const kam = { x: 0, y: 0, z: 1, min: .3 }; let leinwand, G, DPR = 1, uhrzeit = 0, wahlZiele = null, gewaehlt = null; const lauf = {};
-const oben = () => document.getElementById('kopf').offsetHeight + 48, unten = () => S.hand.length ? 174 : 120;
+const oben = () => document.getElementById('kopf').offsetHeight + (document.getElementById('ziel').firstChild ? 56 : 6), unten = () => 110 + (S.hand.length ? 56 : 0);
 function groesse() {
-  DPR = Math.min(2.5, window.devicePixelRatio || 1); leinwand.width = innerWidth * DPR; leinwand.height = innerHeight * DPR;
-  kam.min = Math.min(innerWidth / WB, (innerHeight - oben() - 60) / WH); if (kam.z < kam.min || !kam.fertig) { kam.fertig = 1; kam.z = Math.min(1.1, innerWidth / WB); kam.x = (WB - innerWidth / kam.z) / 2; kam.y = -oben() / kam.z; } klemme();
+  DPR = Math.min(2.5, window.devicePixelRatio || 1); leinwand.width = innerWidth * DPR; leinwand.style.height = hoehe() + 'px'; leinwand.height = hoehe() * DPR;
+  kam.min = Math.min(innerWidth / WB, (hoehe() - oben() - 60) / welthoehe()); if (kam.z < kam.min || !kam.fertig) { kam.fertig = 1; kam.z = Math.min(1.1, innerWidth / WB); kam.x = (WB - innerWidth / kam.z) / 2; kam.y = -oben() / kam.z; } klemme();
 }
 function klemme() {
-  kam.z = Math.max(kam.min, Math.min(2.6, kam.z)); const w = innerWidth / kam.z, h = innerHeight / kam.z, o = oben() / kam.z, u = (unten() + (document.getElementById('blatt').hidden ? 0 : innerHeight * .55)) / kam.z;
-  kam.x = w >= WB ? (WB - w) / 2 : Math.max(0, Math.min(WB - w, kam.x)); kam.y = Math.max(-o, Math.min(Math.max(-o, WH - h + u), kam.y));
+  kam.z = Math.max(kam.min, Math.min(2.6, kam.z)); const w = innerWidth / kam.z, h = hoehe() / kam.z, o = oben() / kam.z, u = (unten() + (document.getElementById('blatt').hidden ? 0 : hoehe() * .55)) / kam.z;
+  kam.x = w >= WB ? (WB - w) / 2 : Math.max(0, Math.min(WB - w, kam.x)); kam.y = Math.max(-o, Math.min(Math.max(-o, welthoehe() - h + u), kam.y));
 }
-function zeigeOrt(id) { const o = M_ORTE[id]; if (!o) return; const h = innerHeight; kam.y = my(o) - 50 - (oben() + (h * .38 - oben()) * .6) / kam.z; kam.x = mx(o) - innerWidth / kam.z / 2; klemme(); }
-function trefferBei(sx, sy) { const x = kam.x + sx / kam.z, y = kam.y + sy / kam.z; for (const id in M_ORTE) { const o = M_ORTE[id], X = mx(o), Y = my(o); if (Math.abs(x - X) < (o.breit ? 146 : 72) && y > Y - 108 && y < Y + 46) return id; } return null; }
+function zeigeOrt(id) { const o = ort(id); if (!o) return; const h = hoehe(); kam.y = my(o) + 78 - h * .38 / kam.z; kam.x = mx(o) - innerWidth / kam.z / 2; klemme(); }
+function trefferBei(sx, sy) { const x = kam.x + sx / kam.z, y = kam.y + sy / kam.z; for (const id of orteListe()) { const o = ort(id), X = mx(o), Y = my(o); if (Math.abs(x - X) < (o.breit ? 148 : 75) && y > Y - 122 && y < Y + 100) return id; } return null; }
 
 function zeichne(dt) {
   uhrzeit += dt; baenderNeu(); const g = G, px = Math.min(1.8, Math.max(.6, Math.ceil(kam.z * DPR * 2.5) / 2.5)); bodenZeichnen(px);
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#16181b'; g.fillRect(0, 0, leinwand.width, leinwand.height); const k = kam.z * DPR; g.setTransform(k, 0, 0, k, -kam.x * k, -kam.y * k); g.drawImage(boden, 0, 0, WB, WH);
-  const y0 = kam.y - 20, y1 = kam.y + innerHeight / kam.z + 130;
-  // Waren auf den Bändern
-  for (const b of baender) { if (b.z.fluss < .004) continue; const ab = Math.max(20, Math.min(90, 26 / Math.max(.3, Math.min(1.3, b.z.fluss)))), v = uhrzeit * 26 % ab; g.fillStyle = b.f; for (const [x, y, dx, dy, s, e] of b.seg) for (let q = Math.ceil((s - v) / ab) * ab + v; q < e; q += ab) { const X = x + dx * (q - s), Y = y + dy * (q - s); if (Y > y0 && Y < y1) g.fillRect(X - 3.5, Y - 3.5, 7, 7); } }
-  const kh = my(M_ORTE.kh); const hand = S.hand[0] && S.handLaeuft ? S.hand[0].id : null;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#16181b'; g.fillRect(0, 0, leinwand.width, leinwand.height); const k = kam.z * DPR; g.setTransform(k, 0, 0, k, -kam.x * k, -kam.y * k); g.drawImage(boden, 0, 0, WB, welthoehe());
+  const y0 = kam.y - 20, y1 = kam.y + hoehe() / kam.z + 20;
+  // Echte Ware auf den Bändern: jedes Bild ist ein Stück oder ein Bündel
+  let anzahl = 0; for (const b of baender) anzahl += b.z.weg.length; const viele = anzahl > 350;
+  for (const b of baender) { const im = bildchen(b.m.prod); let si = 0; for (const [n, t, T0] of b.z.weg) {
+    const s0 = Math.max(0, Math.min(b.l, b.l * (1 - (t - Math.min(rest, t)) / T0))); while (si > 0 && b.seg[si][4] > s0) si--; while (si < b.seg.length - 1 && b.seg[si][5] < s0) si++;
+    const q = b.seg[si], X = q[0] + q[2] * (s0 - q[4]), Y = q[1] + q[3] * (s0 - q[4]); if (Y < y0 || Y > y1) continue;
+    if (viele) { g.fillStyle = b.f; g.fillRect(X - 5, Y - 5, 10, 10); } else { if (n > 1) re(g, X - 9, Y - 9, 18, 18, '#5b3f2a'); g.drawImage(im, X - 9, Y - 9, 18, 18); } } }
+  const hand = S.hand[0] && S.handLaeuft ? S.hand[0].id : null;
   const naechste = 'p' + S.plaetze;
-  for (const id in M_ORTE) {
-    const o = M_ORTE[id], x = mx(o), y = my(o); if (y < y0 || y - 130 > y1) continue; const m = S.maschinen[id];
+  for (const id of orteListe()) {
+    const o = ort(id), x = mx(o), y = my(o); if (y + 80 < y0 || y - 130 > y1) continue; const m = S.maschinen[id];
     if (id === 'kh') kesselhaus(g, x, y, uhrzeit); else if (id === 'lager') lagerhaus(g, x, y, uhrzeit); else if (id === 'verkauf') kontor(g, x, y, uhrzeit); else if (id === 'schau') pavillon(g, x, y, uhrzeit);
     else if (m) {
       const an = m.st === 'an' || m.st === 'dampf' || hand === id; lauf[id] = (lauf[id] || hash(id) % 7) + (an ? dt * (m.st === 'dampf' ? .5 : 1) * Math.min(3, 1 + m.lvl * .04) : 0); zeichneMaschine(g, m, x, y, lauf[id], an);
-      const im = bildchen(m.prod); re(g, x - 66, y - 118, 32, 32, '#1b1d21e8'); g.strokeStyle = '#8d6a2c'; g.lineWidth = 1.5; g.strokeRect(x - 66, y - 118, 32, 32); g.drawImage(im, x - 63, y - 115, 26, 26);
-      if (m.lvl) { re(g, x - 66, y - 84, 32, 15, '#1b1d21e8'); g.fillStyle = '#f1d28f'; g.font = '700 13px -apple-system,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.lvl, x - 50, y - 76); }
+      const fertig = m.aus >= 1 ? kz(m.aus) + ' fertig' : '', sb = fertig ? 40 + fertig.length * 8.6 : 32; re(g, x - 70, y - 120, sb, 32, '#1b1d21f0'); g.strokeStyle = '#8d6a2c'; g.lineWidth = 1.5; g.strokeRect(x - 70, y - 120, sb, 32); g.drawImage(bildchen(m.prod), x - 67, y - 117, 26, 26); if (fertig) schrift(g, fertig, x - 38, y - 103, 15.5, '#f1d28f', 'left');
+      if (m.lvl) { re(g, x - 70, y - 86, 32, 15, '#1b1d21e8'); g.fillStyle = '#f1d28f'; g.font = '700 13px -apple-system,system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.lvl, x - 54, y - 78); }
       if (m.auto) helfer(g, m.auto, x + 46, y + 8, lauf[id], an); if (hand === id) mensch(g, x - 34, y + 9, '#8a5a33', '#4a3a2a', uhrzeit, 1); if (S.mechanikAn === id && S.leute.mechanik) mensch(g, x + 20, y + 10, '#9a3f3a', '#c9743c', uhrzeit, an);
       if (m.auto || S.mechanikAn === id) { const f = { an: '#86d068', dampf: '#f0a63c', fehlt: '#e2614a', voll: '#e2614a' }[m.st]; if (f) { kreis(g, x + 60, y - 108, 9, '#17191c'); kreis(g, x + 60, y - 108, 6, f); if (m.st === 'fehlt') g.drawImage(bildchen(m.was), x + 34, y - 118, 20, 20); } }
-      else if (hand !== id && m.aus > 0) kreis(g, x + 60, y - 108, 6, '#f0c869');
+      tafel(g, m, x, y, hand === id);
     } else if (id[0] === 'f') { const w = WAREN[id.slice(2)]; bauplatz(g, x, y, w.n, '+', S.geld < kBau(id.slice(2))); }
     else { const nr = +id.slice(1); if (nr < S.plaetze) bauplatz(g, x, y, 'frei', '+'); else if (id === naechste) bauplatz(g, x, y, kurz(kPlatz()) + ' T', '🔒', S.geld < kPlatz()); else bauplatz(g, x, y, '', '', 1); }
-    if (gewaehlt === id || (wahlZiele && wahlZiele.includes(id))) { const b = o.breit ? 272 : 140; g.strokeStyle = wahlZiele ? (Math.sin(uhrzeit * 6) > 0 ? '#fff0c0' : '#e6bd66') : '#f1d28f'; g.lineWidth = wahlZiele ? 5 : 3; g.beginPath(); g.roundRect(x - b / 2, y - 124, b, 140, 10); g.stroke(); }
+    if (gewaehlt === id || (wahlZiele && wahlZiele.includes(id))) { const b = o.breit ? 272 : 140; g.strokeStyle = wahlZiele ? (Math.sin(uhrzeit * 6) > 0 ? '#fff0c0' : '#e6bd66') : '#f1d28f'; g.lineWidth = wahlZiele ? 5 : 3; g.beginPath(); g.roundRect(x - b / 2, y - 126, b, o.breit || id === 'verkauf' ? 142 : 200, 10); g.stroke(); }
+    if (id === 'kh' && S.kh.lvl) { re(g, x - 71, y + 14, 142, 26, '#15171bf0'); g.strokeStyle = '#6a5227'; g.lineWidth = 1.5; g.strokeRect(x - 71, y + 14, 142, 26); g.drawImage(bildchen('kohle'), x - 67, y + 15, 23, 23); schrift(g, `${kz(S.kh.kohle)}/${kz(khMax())}`, x - 40, y + 27.5, 18, S.kh.kohle > 0 ? '#f3ead6' : '#ff8b75', 'left'); }
   }
+  // Schilder an den Bändern: immer bei wenigen Bändern, sonst beim Hineinzoomen oder für die gewählte Maschine
+  schilder.length = 0; for (const b of baender) { if (b.sy < y0 || b.sy > y1) continue; if (gewaehlt ? b.m.id === gewaehlt || b.z.zu === gewaehlt : baender.length <= 12 || (kam.z > .95 && b.z.weg.length)) bandSchild(g, b); }
   for (let i = rauch.length - 1; i >= 0; i--) { const p = rauch[i]; p.t += dt; p.y -= dt * 17; p.x += p.vx * dt; if (p.t > 2.6) { rauch.splice(i, 1); continue; } g.globalAlpha = (1 - p.t / 2.6) * .3; g.fillStyle = p.h ? '#e8e8ea' : '#b5b0aa'; g.beginPath(); g.arc(p.x, p.y, p.r + p.t * 5, 0, T); g.fill(); } g.globalAlpha = 1;
 }
 

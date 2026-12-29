@@ -15,16 +15,18 @@
 <link rel="stylesheet" href="stil.css">
 </head>
 <body>
+<div id="app">
 <canvas id="welt" aria-label="Werkshalle"></canvas>
 <header id="kopf"></header>
 <div id="ziel"></div>
 <div id="hinweis" hidden></div>
-<div id="schwebe"></div>
 <section id="blatt" hidden><div id="blattkopf"></div><div id="blattinhalt"></div></section>
 <div id="arbeit" aria-label="Arbeitsliste" hidden></div>
 <nav id="leiste"></nav>
+<button id="griff" data-a="griff" aria-label="Leiste öffnen"><span></span><i hidden></i></button>
 <div id="meldungen" aria-live="polite"></div>
 <div id="fenster" hidden></div>
+</div>
 <input type="file" id="datei" accept=".json,.txt,application/json,text/plain" hidden>
 <script src="daten.js"></script>
 <script src="logik.js"></script>
