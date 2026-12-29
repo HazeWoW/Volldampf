@@ -1,5 +1,5 @@
-/* Volldampf 1.1 – macht das Spiel ohne Internet nutzbar */
-const NAME = 'volldampf-1.1';
+/* Volldampf 1.1.1 – macht das Spiel ohne Internet nutzbar */
+const NAME = 'volldampf-1.1.1';
 const DATEIEN = ['./', 'index.html', 'stil.css', 'daten.js', 'logik.js', 'bild.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(NAME).then(c => c.addAll(DATEIEN)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -1,6 +1,6 @@
-/* Volldampf 1.1 – Bedienung */
+/* Volldampf 1.1.1 – Bedienung */
 'use strict';
-const VERSION = '1.1', SP = 'volldampf_stand', SC = 'volldampf_verwaltung';
+const VERSION = '1.1.1', SP = 'volldampf_stand', SC = 'volldampf_verwaltung';
 const $ = id => document.getElementById(id);
 const nf = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }), nf1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }), nf2 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 function kurz(x) {
@@ -93,7 +93,7 @@ const ZIELE = [
 ];
 function zielZeile() {
   while (S.ziel < ZIELE.length && ZIELE[S.ziel][1]()) { S.ziel++; if (S.ziel > 1 && S.ziel <= ZIELE.length) melde('Ziel geschafft!'); }
-  const z = ZIELE[S.ziel]; setz($('ziel'), z && !verbindeVon && !S.zielAus ? `<button data-a="zielaus"><b>Ziel</b>${z[0]}</button>` : '');
+  const z = ZIELE[S.ziel]; setz($('ziel'), z && !verbindeVon && !auswahl && !S.zielAus ? `<button data-a="zielaus"><b>Ziel</b>${z[0]}</button>` : '');
 }
 
 /* ---------- Blätter ---------- */
@@ -207,7 +207,7 @@ const BLATT = {
   mehr() {
     const teil = (k, t, inh) => `<div class="karte"><button data-a="vauf" data-x="${k}" style="width:100%;text-align:left;min-height:48px"><h3 style="margin:0">${verwAuf === k ? '▾' : '▸'} ${t}</h3></button>${verwAuf === k ? `<div style="margin-top:8px">${inh()}</div>` : ''}</div>`;
     const feld = (k, n, s = 'any') => `<label class="feld"><span>${n}</span><input type="number" inputmode="decimal" step="${s}" data-c="${k}" value="${CFG[k]}"></label>`;
-    let h = teil('hilfe', 'So geht’s', () => '<p>Tippe auf Gruben und Maschinen, um von Hand zu arbeiten. Du nimmst zuerst, was an der Maschine liegt, dann aus dem Lager.</p><p>Maschinen mit Automat arbeiten allein. Fehlendes holen sie sich aus dem Lager, Fertiges wird ins Lager getragen.</p><p>Tragen ist langsam. Schneller geht es mit einem Band: Maschine antippen, „Band legen“, dann das Ziel antippen.</p><p>Unter jeder Maschine steht, was dort liegt, zum Beispiel 12/20. An den Bändern steht, wie viel unterwegs ist. Zoom hinein, um alle Schilder zu sehen.</p><p>Unter „Ketten“ steht immer, welche Maschine gerade bremst.</p>');
+    let h = teil('hilfe', 'So geht’s', () => '<p>Tippe auf Gruben und Maschinen, um von Hand zu arbeiten. Du nimmst zuerst, was an der Maschine liegt, dann aus dem Lager.</p><p>Maschinen mit Automat arbeiten allein. Fehlendes holen sie sich aus dem Lager, Fertiges wird ins Lager getragen.</p><p>Tragen ist langsam. Schneller geht es mit einem Band: Maschine antippen, „Band legen“, dann das Ziel antippen.</p><p>Unter jeder Maschine steht, was dort liegt, zum Beispiel 12/20. Die unterste Zeile zeigt, wohin die Ware geht und wie viel unterwegs ist. Tippst du eine Maschine an, leuchten ihre Bänder auf.</p><p>Unter „Ketten“ steht immer, welche Maschine gerade bremst.</p>');
     h += teil('stat', 'Zahlen', () => `<p>Gespielt: ${dauer(S.spielzeit)}<br>Verdient: ${kurz(S.verdient)} T<br>Begonnen: ${new Date(S.start).toLocaleDateString('de-DE')}</p>${Object.keys(WAREN).filter(k => S.gesamt[k]).map(k => `<div class="zeile">${ico(k, 's')}<div class="mitte">${W(k).n}</div><div class="r">${kurz(S.gesamt[k])}</div></div>`).join('')}`);
     h += teil('stand', 'Spielstand sichern und laden', () => `<div class="reihe">${btn('sichern', '', 'Als Datei sichern')}${btn('ladedatei', '', 'Datei laden', true, 'neben')}</div><p style="margin-top:10px">Oder als Text:</p><textarea id="standtext" placeholder="Spielstand hier einfügen"></textarea><div class="reihe" style="margin-top:8px">${btn('kopiere', '', 'Text kopieren', true, 'neben')}${btn('ladetext', '', 'Text laden', true, 'neben')}</div><div class="reihe" style="margin-top:14px">${btn('neu', '', 'Neu anfangen', true, 'rot')}</div>`);
     h += '<p class="klein" style="margin:14px 4px 8px">Verwaltung</p>';
@@ -312,7 +312,7 @@ function kartenBedienung() {
   c.addEventListener('pointerdown', e => { try { c.setPointerCapture(e.pointerId); } catch (x) {} finger.set(e.pointerId, [e.clientX, e.clientY]); if (finger.size === 1) { bewegt = 0; von = [e.clientX, e.clientY]; } else { bewegt = 99; const [a, b] = [...finger.values()]; abstand = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
   c.addEventListener('pointermove', e => {
     const f = finger.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1];
-    if (finger.size === 1) { bewegt = Math.max(bewegt, Math.hypot(e.clientX - von[0], e.clientY - von[1])); if (bewegt > 14) { kam.x -= dx / kam.z; kam.y -= dy / kam.z; } finger.set(e.pointerId, [e.clientX, e.clientY]); }
+    if (finger.size === 1) { bewegt = Math.max(bewegt, Math.hypot(e.clientX - von[0], e.clientY - von[1])); if (bewegt > 14) { kam.oben = false; kam.x -= dx / kam.z; kam.y -= dy / kam.z; } finger.set(e.pointerId, [e.clientX, e.clientY]); }
     else { finger.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...finger.values()], n = Math.hypot(a[0] - b[0], a[1] - b[1]), X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; zoom(n / (abstand || n), X, Y); abstand = n; kam.x -= dx / 2 / kam.z; kam.y -= dy / 2 / kam.z; }
     klemme();
   });
@@ -320,7 +320,7 @@ function kartenBedienung() {
   c.addEventListener('pointerup', ende); c.addEventListener('pointercancel', ende);
   c.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); klemme(); }, { passive: false });
 }
-function zoom(f, X, Y) { const z = Math.max(kam.min, Math.min(2.6, kam.z * f)), wx = kam.x + X / kam.z, wy = kam.y + Y / kam.z; kam.z = z; kam.x = wx - X / z; kam.y = wy - Y / z; }
+function zoom(f, X, Y) { kam.oben = false; const z = Math.max(kam.min, Math.min(2.6, kam.z * f)), wx = kam.x + X / kam.z, wy = kam.y + Y / kam.z; kam.z = z; kam.x = wx - X / z; kam.y = wy - Y / z; }
 function tippe(x, y) {
   sperre = performance.now() + 450; // sonst trifft derselbe Tipp noch den Knopf, der hier gerade erscheint
   const id = trefferBei(x, y);
